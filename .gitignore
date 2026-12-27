@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.next-dev/
+apps/api/generated/
+apps/api/prisma/local.generated.prisma
+apps/api/prisma/demo.sqlite*
+dist/
+.env
+*.log
+coverage/
+apps/api/prisma/dev.db

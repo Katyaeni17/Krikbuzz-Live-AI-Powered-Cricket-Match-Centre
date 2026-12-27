@@ -1,0 +1,47 @@
+"use client";
+import { useState } from "react";
+import { api } from "../lib/api";
+import { useSession } from "../lib/session";
+import { predictionTarget, useLiveMatch } from "../lib/useLiveMatch";
+
+export function MatchCentre() {
+  const { signedIn } = useSession();
+  const { match, balls, commentary, chat, leaderboard, connected, connectionError, addChat } = useLiveMatch();
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [chatText, setChatText] = useState("");
+  const [pick, setPick] = useState("");
+  const [notice, setNotice] = useState("");
+  const target = predictionTarget(match, balls);
+  async function ask(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      const result = await api<{ answer: string }>("/api/matches/demo/ask", { method: "POST", body: JSON.stringify({ question }) });
+      setAnswer(result.answer);
+    } catch (error) { setAnswer(error instanceof Error ? error.message : "Could not answer."); }
+  }
+  async function sendChat(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      const message = await api<Parameters<typeof addChat>[0]>("/api/matches/demo/chat", { method: "POST", body: JSON.stringify({ text: chatText }) });
+      addChat(message); setChatText(""); setNotice("");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not send message."); }
+  }
+  async function predict(bucket: string) {
+    if (!target) return;
+    try {
+      await api("/api/matches/demo/predictions", { method: "POST", body: JSON.stringify({ ...target, bucket }) });
+      setPick(`${target.innings}:${target.over}:${bucket}`); setNotice(`Prediction saved for innings ${target.innings}, over ${target.over + 1}.`);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save prediction."); }
+  }
+  return <div className="mx-auto max-w-7xl px-5 py-7 md:py-10"><div className="mb-7 flex flex-wrap items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-pitch"><span className={`h-2 w-2 rounded-full ${connected?"animate-pulse bg-pitch":"bg-amber-400"}`}/>{connected?"Live ball feed":"Connecting to live feed"}</div><h1 className="mt-2 text-2xl font-black md:text-3xl">Match centre</h1></div><span className="rounded-lg border border-white/10 px-3 py-2 text-xs text-muted">DEMO · MEN’S INTERNATIONAL</span></div>
+    <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#132333] via-[#102019] to-panel p-6 md:p-9"><div className="absolute -right-10 -top-20 h-64 w-64 rounded-full bg-pitch/5 blur-3xl"/><div className="relative flex flex-wrap items-center justify-between gap-7"><div><span className="text-xs font-bold uppercase tracking-widest text-pitch">● &nbsp;Live match</span><div className="mt-5 flex items-center gap-4 md:gap-7"><Team code="IND" name={match?.homeTeam||"India"}/><span className="text-sm font-bold text-muted">VS</span><Team code="AUS" name={match?.awayTeam||"Australia"}/></div><p className="mt-5 text-sm text-muted">{match?.battingTeam||"India"} batting · innings {match?.innings||1}</p></div><div className="min-w-[230px]"><div className="text-4xl font-black md:text-5xl">{match?`${match.score}/${match.wickets}`:<span className="skeleton inline-block h-12 w-48 rounded"/>}</div><div className="mt-2 flex gap-4 text-sm text-muted"><span>{match?.overs||"0.0"} overs</span><span>RR {match?.runRate?.toFixed(2)||"0.00"}</span></div></div></div><div className="relative mt-7 flex items-center gap-2 border-t border-white/10 pt-5 text-xs text-muted"><span className="rounded bg-white/5 px-2 py-1">Latest delivery</span><span>{match?.currentBatter||"Awaiting batter"}</span><span className="ml-auto">Bowler · {match?.currentBowler||"Awaiting bowler"}</span></div></section>
+    {connectionError&&<p role="alert" className="mt-4 rounded-xl border border-amber-300/20 p-4 text-sm text-amber-300">{connectionError}</p>}{notice&&<div className="mt-4 rounded-xl border border-pitch/20 bg-pitch/5 px-4 py-3 text-sm text-pitch">{notice}</div>}
+    <div className="mt-6 grid gap-5 lg:grid-cols-[1.45fr_.85fr]"><div className="space-y-5"><section className="rounded-2xl border border-white/10 bg-panel p-5"><div className="flex items-center justify-between"><h2 className="font-bold">Ball by ball</h2><span className="text-xs text-muted">LATEST FIRST</span></div><div className="mt-4 flex flex-wrap gap-2">{balls.length?balls.map(b=><div key={b.seq} title={`${b.bowler} to ${b.batter}`} className={`grid h-10 min-w-10 place-items-center rounded-full border px-2 text-xs font-bold ${b.wicket?"border-red-400/40 bg-red-400/10 text-red-300":b.runs>=4?"border-pitch/40 bg-pitch/10 text-pitch":"border-white/10 bg-white/5"}`}>{b.wicket?"W":b.extraType?b.extraType[0]:b.runs}</div>):<p className="text-sm text-muted">Waiting for the first delivery…</p>}</div>{balls[0]&&<p className="mt-4 text-xs text-muted">Over {balls[0].over+1} · {balls[0].bowler} to {balls[0].batter}</p>}</section>
+    <section className="rounded-2xl border border-white/10 bg-panel p-5"><div className="flex items-center justify-between"><h2 className="font-bold">AI commentary</h2><span className="text-[10px] font-bold uppercase tracking-widest text-pitch">Ball insight</span></div><div className="mt-3 space-y-3">{balls.slice(0,4).map(b=><p key={b.seq} className="border-l-2 border-pitch/50 pl-3 text-sm text-muted">{commentary[b.seq]||<span className="text-white/40">Commentary loading…</span>}</p>)}</div></section>
+    <section id="predictions" className="scroll-mt-24 rounded-2xl border border-white/10 bg-panel p-5"><h2 className="font-bold">Predict the next open over</h2><p className="mt-1 text-xs text-muted">Pick the total runs · 10 pts exact · 3 pts adjacent</p><div className="mt-4 grid grid-cols-3 gap-2">{["0-5","6-10","11+"].map(v=><button key={v} onClick={()=>predict(v)} className={`rounded-xl border px-3 py-3 text-sm font-bold transition ${pick===`${target?.innings}:${target?.over}:${v}`?"border-pitch bg-pitch/10 text-pitch":"border-white/10 hover:border-pitch/40"}`}>{v} runs</button>)}</div>{!signedIn&&<a href="/login" className="mt-3 block text-xs text-pitch">Log in to submit a prediction →</a>}</section>
+    <section id="ask" className="scroll-mt-24 rounded-2xl border border-white/10 bg-panel p-5"><h2 className="font-bold">Ask the match</h2><div className="mt-3 flex flex-wrap gap-2">{["Who is the top scorer?","How many wickets have fallen?","What is the current run rate?","Runs in the last over?"] .map(q=><button onClick={()=>setQuestion(q)} key={q} className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-muted hover:text-white">{q}</button>)}</div><form onSubmit={ask} className="mt-4 flex gap-2"><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask about the match…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-ink px-4 py-3 text-sm outline-none focus:border-pitch/50"/><button className="rounded-xl bg-pitch px-4 text-sm font-bold text-ink">Ask</button></form>{answer&&<p className="mt-3 rounded-xl bg-white/5 p-3 text-sm text-muted">{answer}</p>}</section></div>
+    <div className="space-y-5"><section id="leaderboard" className="scroll-mt-24 rounded-2xl border border-white/10 bg-panel p-5"><div className="flex items-center justify-between"><h2 className="font-bold">Fan leaderboard</h2><span className="text-xs text-pitch">THIS MATCH</span></div>{leaderboard.length?leaderboard.map((r,i)=><div key={r.user?.id||i} className="mt-4 flex items-center gap-3"><span className="grid h-8 w-8 place-items-center rounded-full bg-white/5 text-xs font-bold text-muted">{String(i+1).padStart(2,"0")}</span><span className="flex-1 text-sm">{r.user?.name||"Fan"}</span><b className="text-sm text-pitch">{r.points} pts</b></div>):<p className="mt-5 text-sm text-muted">Make a prediction to appear on the board.</p>}</section>
+    <section id="chat" className="scroll-mt-24 rounded-2xl border border-white/10 bg-panel p-5"><div className="flex items-center justify-between"><h2 className="font-bold">Fan stand</h2><span className="text-xs text-muted">LIVE CHAT</span></div><form onSubmit={sendChat} className="mt-4 flex gap-2"><input value={chatText} onChange={e=>setChatText(e.target.value)} maxLength={500} placeholder="Say something to the stand…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-ink px-3 py-3 text-xs outline-none focus:border-pitch/50"/><button disabled={!signedIn} className="rounded-xl bg-pitch px-3 text-xs font-bold text-ink disabled:opacity-40">Send</button></form>{!signedIn&&<a href="/login" className="mt-2 block text-xs text-pitch">Log in to join the chat →</a>}<div className="mt-4 max-h-80 space-y-3 overflow-y-auto">{chat.map(m=><div key={m.id} className="rounded-xl bg-white/[.035] p-3"><div className="flex justify-between text-[10px] text-muted"><b className="text-white">{m.user?.name||"Fan"}</b><span>{new Date(m.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span></div><p className="mt-1 text-xs leading-5 text-muted">{m.text}</p></div>)}</div></section></div></div></div>;
+}
+function Team({code,name}:{code:string;name:string}){return <div className="flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-full border border-white/10 bg-white/5 text-sm font-black">{code}</div><span className="text-lg font-bold">{name}</span></div>}

@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: krikbuzz-api
+    runtime: node
+    buildCommand: npm ci && npm run db:generate && npm --workspace apps/api run build
+    startCommand: npm --workspace apps/api run start
+    preDeployCommand: npm run db:migrate
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: DEMO_ADMIN_EMAIL
+        sync: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
